@@ -26,6 +26,12 @@ public class GeminiAnswerService implements AnswerGenerationService {
 
     private static final Logger log = LoggerFactory.getLogger(GeminiAnswerService.class);
 
+    private static final List<String> FALLBACK_MODELS = List.of(
+            "gemini-3.5-flash-lite",
+            "gemini-3.8-flash",
+            "gemini-3.6-flash"
+    );
+
     private final String apiKey;
     private final String chatModel;
     private final RestClient restClient;
@@ -43,8 +49,8 @@ public class GeminiAnswerService implements AnswerGenerationService {
         this.quotaManager = quotaManager;
 
         SimpleClientHttpRequestFactory requestFactory = new SimpleClientHttpRequestFactory();
-        requestFactory.setConnectTimeout(Duration.ofSeconds(15));
-        requestFactory.setReadTimeout(Duration.ofSeconds(90));
+        requestFactory.setConnectTimeout(Duration.ofSeconds(8));
+        requestFactory.setReadTimeout(Duration.ofSeconds(20));
 
         this.restClient = RestClient.builder()
                 .baseUrl(baseUrl)
@@ -131,14 +137,13 @@ public class GeminiAnswerService implements AnswerGenerationService {
                 contents
         );
 
-        int maxRetries = 4;
-        int attempt = 0;
-        long backoffMs = 2000;
-        String currentModel = (chatModel != null && !chatModel.isBlank()) ? chatModel : "gemini-3.6-flash";
+        List<String> modelChain = buildModelChain(chatModel);
+        String lastErrorMessage = "Gemini service is temporarily busy. Please retry in a few seconds.";
 
-        while (true) {
+        for (int i = 0; i < modelChain.size(); i++) {
+            String currentModel = modelChain.get(i);
+            boolean hasFallback = i < modelChain.size() - 1;
             try {
-                attempt++;
                 final String modelToCall = currentModel;
                 GeminiGenerateResponse response = restClient.post()
                         .uri(uriBuilder -> uriBuilder
@@ -174,69 +179,67 @@ public class GeminiAnswerService implements AnswerGenerationService {
                     throw new IllegalStateException("Gemini API authentication failed (" + status.value() + "). Please check your GEMINI_API_KEY configuration.", e);
                 }
 
-                if (status.value() == 404 && !"gemini-3.6-flash".equals(currentModel)) {
-                    log.warn("Model {} returned 404. Falling back to gemini-3.6-flash", currentModel);
-                    currentModel = "gemini-3.6-flash";
+                if ((status.value() == 404 || status.value() == 429) && hasFallback) {
+                    log.warn("Gemini model {} returned {}. Switching to fallback model {}...", currentModel, status.value(), modelChain.get(i + 1));
+                    sleepQuietly(status.value() == 429 ? 800 : 150);
                     continue;
                 }
 
                 if (status.value() == 429) {
-                    if (attempt <= maxRetries) {
-                        log.warn("Gemini API rate limit (429) reached during chat generation. Retrying in {}ms (attempt {}/{})", backoffMs, attempt, maxRetries);
-                        try {
-                            Thread.sleep(backoffMs);
-                        } catch (InterruptedException ie) {
-                            Thread.currentThread().interrupt();
-                            throw new RuntimeException("Interrupted during rate limit backoff", ie);
-                        }
-                        backoffMs *= 2;
-                        continue;
-                    }
-                    throw new RuntimeException("Gemini API rate limit reached. Please retry in a few seconds.", e);
+                    throw new RuntimeException("Gemini API rate limit reached across available models. Please retry in a few seconds.", e);
                 }
 
-                log.error("Gemini API client error: {} - {}", status, e.getResponseBodyAsString());
+                log.error("Gemini API client error on {}: {} - {}", currentModel, status, e.getResponseBodyAsString());
                 throw new RuntimeException("Gemini API error (" + status.value() + "): " + e.getMessage(), e);
 
             } catch (HttpServerErrorException e) {
-                if (attempt <= maxRetries) {
-                    log.warn("Gemini API server error ({}). Retrying in {}ms (attempt {}/{})", e.getStatusCode(), backoffMs, attempt, maxRetries);
-                    if (attempt >= 2 && "gemini-3.6-flash".equals(currentModel)) {
-                        // Keep on gemini-3.6-flash or fallback if needed
-                        currentModel = "gemini-3.6-flash";
-                    }
-                    try {
-                        Thread.sleep(backoffMs);
-                    } catch (InterruptedException ie) {
-                        Thread.currentThread().interrupt();
-                        throw new RuntimeException("Interrupted during server error backoff", ie);
-                    }
-                    backoffMs *= 2;
+                lastErrorMessage = "Gemini service is temporarily busy (" + e.getStatusCode().value() + "). Please retry in a few seconds.";
+                if (hasFallback) {
+                    log.warn("Gemini model {} returned {}. Switching to fallback model {}...", currentModel, e.getStatusCode().value(), modelChain.get(i + 1));
+                    sleepQuietly(400);
                     continue;
                 }
-                throw new RuntimeException("Gemini service is temporarily busy (" + e.getStatusCode().value() + "). Please retry in a few seconds.", e);
+                throw new RuntimeException(lastErrorMessage, e);
 
             } catch (org.springframework.web.client.ResourceAccessException e) {
-                if (attempt <= maxRetries) {
-                    log.warn("Gemini API connection issue ({}). Retrying in {}ms (attempt {}/{})", e.getMessage(), backoffMs, attempt, maxRetries);
-                    try {
-                        Thread.sleep(backoffMs);
-                    } catch (InterruptedException ie) {
-                        Thread.currentThread().interrupt();
-                        throw new RuntimeException("Interrupted during connection backoff", ie);
-                    }
-                    backoffMs *= 2;
+                lastErrorMessage = "Gemini service connection timed out. Please retry.";
+                if (hasFallback) {
+                    log.warn("Gemini model {} timed out ({}). Switching to fallback model {}...", currentModel, e.getMessage(), modelChain.get(i + 1));
                     continue;
                 }
-                throw new RuntimeException("Gemini service connection timed out. Please retry.", e);
+                throw new RuntimeException(lastErrorMessage, e);
 
             } catch (Exception e) {
                 if (e instanceof IllegalStateException || (e.getMessage() != null && e.getMessage().contains("GEMINI_API_KEY"))) {
                     throw e;
                 }
-                log.error("Failed to generate answer with Gemini: {}", e.getMessage(), e);
+                log.error("Failed to generate answer with Gemini model {}: {}", currentModel, e.getMessage(), e);
                 throw new RuntimeException("Failed to generate answer: " + e.getMessage(), e);
             }
+        }
+
+        throw new RuntimeException(lastErrorMessage);
+    }
+
+    private List<String> buildModelChain(String primaryModel) {
+        List<String> chain = new ArrayList<>();
+        if (primaryModel != null && !primaryModel.isBlank()) {
+            chain.add(primaryModel.trim());
+        }
+        for (String fallback : FALLBACK_MODELS) {
+            if (!chain.contains(fallback)) {
+                chain.add(fallback);
+            }
+        }
+        return chain;
+    }
+
+    private void sleepQuietly(long millis) {
+        try {
+            Thread.sleep(millis);
+        } catch (InterruptedException ie) {
+            Thread.currentThread().interrupt();
+            throw new RuntimeException("Interrupted during Gemini fallback backoff", ie);
         }
     }
 

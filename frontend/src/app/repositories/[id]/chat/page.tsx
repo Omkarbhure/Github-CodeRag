@@ -163,7 +163,7 @@ export default function RepositoryChatPage() {
       }).catch(() => {});
     } catch (err: any) {
       console.error('Failed to generate answer:', err);
-      setChatError(err.message || 'Failed to generate answer. Check Gemini API key & Qdrant connection.');
+      setChatError(err.message || 'Failed to generate answer. Check Gemini API key & pgvector connection.');
     } finally {
       setIsSendingMessage(false);
     }

@@ -263,7 +263,7 @@ export function ChatPanel({
           </button>
         </form>
         <div className="mt-1.5 flex items-center justify-between text-[10px] text-slate-400 font-mono px-1">
-          <span>Grounded Gemini + Qdrant</span>
+          <span>Grounded Gemini + pgvector</span>
           <span>Click citations to highlight in Monaco</span>
         </div>
       </div>
