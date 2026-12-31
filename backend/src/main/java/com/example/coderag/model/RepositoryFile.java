@@ -37,6 +37,12 @@ public class RepositoryFile {
     @Column(name = "skip_reason")
     private String skipReason;
 
+    @Column(columnDefinition = "TEXT")
+    private String content;
+
+    @Column(name = "content_size_bytes", nullable = false)
+    private Long contentSizeBytes = 0L;
+
     @Column(name = "created_at", nullable = false, updatable = false)
     private OffsetDateTime createdAt;
 
@@ -182,5 +188,21 @@ public class RepositoryFile {
 
     public void setCreatedAt(OffsetDateTime createdAt) {
         this.createdAt = createdAt;
+    }
+
+    public String getContent() {
+        return content;
+    }
+
+    public void setContent(String content) {
+        this.content = content;
+    }
+
+    public Long getContentSizeBytes() {
+        return contentSizeBytes;
+    }
+
+    public void setContentSizeBytes(Long contentSizeBytes) {
+        this.contentSizeBytes = contentSizeBytes != null ? contentSizeBytes : 0L;
     }
 }

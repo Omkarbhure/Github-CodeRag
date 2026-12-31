@@ -59,8 +59,13 @@ public class DatabaseConfig {
             rawUrl = rawUrl.trim();
             log.info("Configuring DataSource from environment URL: {}", maskUrl(rawUrl));
 
-            // Case 1: Standard postgres:// or postgresql:// URI (Render / Supabase / Railway / Heroku format)
-            if (rawUrl.startsWith("postgres://") || rawUrl.startsWith("postgresql://")) {
+            // Case 0: H2 JDBC URL (used by test profile)
+            if (rawUrl.startsWith("jdbc:h2:")) {
+                config.setDriverClassName("org.h2.Driver");
+                config.setJdbcUrl(rawUrl);
+                config.setUsername(dbUser);
+                config.setPassword(dbPassword);
+            } else if (rawUrl.startsWith("postgres://") || rawUrl.startsWith("postgresql://")) {
                 try {
                     String uriString = rawUrl.startsWith("postgres://")
                             ? "postgresql://" + rawUrl.substring("postgres://".length())

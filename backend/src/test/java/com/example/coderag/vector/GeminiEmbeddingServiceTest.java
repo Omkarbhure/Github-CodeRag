@@ -2,16 +2,20 @@ package com.example.coderag.vector;
 
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
+import org.springframework.http.HttpHeaders;
 import org.springframework.http.HttpMethod;
 import org.springframework.http.HttpStatus;
 import org.springframework.http.MediaType;
 import org.springframework.test.web.client.MockRestServiceServer;
 import org.springframework.web.client.RestClient;
 
+import java.util.List;
+
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertNotNull;
 import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.junit.jupiter.api.Assertions.assertTrue;
+import static org.springframework.test.web.client.match.MockRestRequestMatchers.header;
 import static org.springframework.test.web.client.match.MockRestRequestMatchers.method;
 import static org.springframework.test.web.client.match.MockRestRequestMatchers.requestTo;
 import static org.springframework.test.web.client.response.MockRestResponseCreators.withStatus;
@@ -31,14 +35,14 @@ class GeminiEmbeddingServiceTest {
 
         embeddingService = new GeminiEmbeddingService(
                 "test-api-key",
-                "text-embedding-004",
+                "gemini-embedding-001",
                 "https://generativelanguage.googleapis.com",
                 restClient
         );
     }
 
     @Test
-    void embed_ShouldReturnEmbeddingVector_WhenApiSucceeds() {
+    void embed_ShouldSendApiKeyInHeader_AndReturnVector() {
         String responseJson = """
                 {
                   "embedding": {
@@ -47,8 +51,9 @@ class GeminiEmbeddingServiceTest {
                 }
                 """;
 
-        mockServer.expect(requestTo("https://generativelanguage.googleapis.com/v1beta/models/text-embedding-004:embedContent?key=test-api-key"))
+        mockServer.expect(requestTo("https://generativelanguage.googleapis.com/v1beta/models/gemini-embedding-001:embedContent"))
                 .andExpect(method(HttpMethod.POST))
+                .andExpect(header("x-goog-api-key", "test-api-key"))
                 .andRespond(withSuccess(responseJson, MediaType.APPLICATION_JSON));
 
         float[] vector = embeddingService.embed("function hello() { return 'world'; }");
@@ -61,9 +66,53 @@ class GeminiEmbeddingServiceTest {
     }
 
     @Test
-    void embed_ShouldFailFast_WhenAuthFailsWith401() {
-        mockServer.expect(requestTo("https://generativelanguage.googleapis.com/v1beta/models/text-embedding-004:embedContent?key=test-api-key"))
+    void embedBatch_ShouldUseBatchEndpoint_AndRetryFailedBatchHonoringRetryAfter() {
+        HttpHeaders retryHeaders = new HttpHeaders();
+        retryHeaders.add(HttpHeaders.RETRY_AFTER, "1");
+
+        String okResponse = """
+                {
+                  "embeddings": [
+                    { "values": [0.1, 0.2] },
+                    { "values": [0.3, 0.4] }
+                  ]
+                }
+                """;
+
+        mockServer.expect(requestTo("https://generativelanguage.googleapis.com/v1beta/models/gemini-embedding-001:batchEmbedContents"))
                 .andExpect(method(HttpMethod.POST))
+                .andExpect(header("x-goog-api-key", "test-api-key"))
+                .andRespond(withStatus(HttpStatus.TOO_MANY_REQUESTS).headers(retryHeaders));
+
+        mockServer.expect(requestTo("https://generativelanguage.googleapis.com/v1beta/models/gemini-embedding-001:batchEmbedContents"))
+                .andExpect(method(HttpMethod.POST))
+                .andExpect(header("x-goog-api-key", "test-api-key"))
+                .andRespond(withSuccess(okResponse, MediaType.APPLICATION_JSON));
+
+        List<float[]> vectors = embeddingService.embedBatch(List.of("chunk one", "chunk two"));
+
+        assertEquals(2, vectors.size());
+        assertEquals(0.1f, vectors.get(0)[0], 0.001f);
+        assertEquals(0.4f, vectors.get(1)[1], 0.001f);
+        mockServer.verify();
+    }
+
+    @Test
+    void resolveRetryAfterMs_ShouldParseSecondsAndClamp() {
+        HttpHeaders headers = new HttpHeaders();
+        headers.add(HttpHeaders.RETRY_AFTER, "5");
+        assertEquals(5000L, GeminiEmbeddingService.resolveRetryAfterMs(headers, 1500L));
+
+        HttpHeaders hugeHeaders = new HttpHeaders();
+        hugeHeaders.add(HttpHeaders.RETRY_AFTER, "999");
+        assertEquals(30_000L, GeminiEmbeddingService.resolveRetryAfterMs(hugeHeaders, 1500L));
+    }
+
+    @Test
+    void embed_ShouldFailFast_WhenAuthFailsWith401() {
+        mockServer.expect(requestTo("https://generativelanguage.googleapis.com/v1beta/models/gemini-embedding-001:embedContent"))
+                .andExpect(method(HttpMethod.POST))
+                .andExpect(header("x-goog-api-key", "test-api-key"))
                 .andRespond(withStatus(HttpStatus.UNAUTHORIZED).body("{\"error\": \"API key invalid\"}"));
 
         IllegalStateException ex = assertThrows(IllegalStateException.class, () ->
@@ -78,7 +127,7 @@ class GeminiEmbeddingServiceTest {
     void embed_ShouldFailFast_WhenApiKeyNotConfigured() {
         GeminiEmbeddingService unconfiguredService = new GeminiEmbeddingService(
                 "",
-                "text-embedding-004",
+                "gemini-embedding-001",
                 "https://generativelanguage.googleapis.com"
         );
 

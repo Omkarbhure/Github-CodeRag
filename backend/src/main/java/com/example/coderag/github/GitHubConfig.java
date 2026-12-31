@@ -21,6 +21,12 @@ public class GitHubConfig {
     @Value("${app.storage.repo-base-path:./data/repos}")
     private String repoBasePath;
 
+    @Value("${app.storage.max-db-file-bytes:524288}")
+    private long maxDbFileBytes;
+
+    @Value("${app.storage.max-db-user-bytes:20971520}")
+    private long maxDbUserBytes;
+
     public String getApiBaseUrl() {
         return apiBaseUrl;
     }
@@ -39,5 +45,13 @@ public class GitHubConfig {
 
     public String getRepoBasePath() {
         return repoBasePath;
+    }
+
+    public long getMaxDbFileBytes() {
+        return maxDbFileBytes;
+    }
+
+    public long getMaxDbUserBytes() {
+        return maxDbUserBytes;
     }
 }

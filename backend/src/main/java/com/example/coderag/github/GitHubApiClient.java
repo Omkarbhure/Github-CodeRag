@@ -25,6 +25,7 @@ public class GitHubApiClient {
     );
 
     private final RestClient restClient;
+    private final RestClient anonymousRestClient;
     private final GitHubConfig gitHubConfig;
     private final ObjectMapper objectMapper;
 
@@ -32,16 +33,22 @@ public class GitHubApiClient {
         this.gitHubConfig = gitHubConfig;
         this.objectMapper = objectMapper;
 
-        RestClient.Builder builder = RestClient.builder()
+        RestClient.Builder anonBuilder = RestClient.builder()
+                .baseUrl(gitHubConfig.getApiBaseUrl())
+                .defaultHeader("Accept", "application/vnd.github.v3+json")
+                .defaultHeader("User-Agent", "GitHub-CodeRAG-Application");
+        this.anonymousRestClient = anonBuilder.build();
+
+        RestClient.Builder authBuilder = RestClient.builder()
                 .baseUrl(gitHubConfig.getApiBaseUrl())
                 .defaultHeader("Accept", "application/vnd.github.v3+json")
                 .defaultHeader("User-Agent", "GitHub-CodeRAG-Application");
 
         if (StringUtils.hasText(gitHubConfig.getToken())) {
-            builder.defaultHeader("Authorization", "Bearer " + gitHubConfig.getToken().trim());
+            authBuilder.defaultHeader("Authorization", "Bearer " + gitHubConfig.getToken().trim());
         }
 
-        this.restClient = builder.build();
+        this.restClient = authBuilder.build();
     }
 
     public record ParsedRepoUrl(String owner, String name, String fullName) {}
@@ -76,23 +83,10 @@ public class GitHubApiClient {
         log.info("Fetching GitHub repository metadata for {}/{}", owner, name);
 
         try {
-            String json = restClient.get()
-                    .uri("/repos/{owner}/{name}", owner, name)
-                    .retrieve()
-                    .onStatus(HttpStatusCode::is4xxClientError, (request, response) -> {
-                        int code = response.getStatusCode().value();
-                        if (code == 404) {
-                            throw new GitHubApiException("Repository not found or is private: " + owner + "/" + name, 404);
-                        }
-                        if (code == 403) {
-                            throw new GitHubRateLimitException("GitHub API rate limit exceeded or access denied");
-                        }
-                        throw new GitHubApiException("GitHub API error: " + response.getStatusText(), code);
-                    })
-                    .onStatus(HttpStatusCode::is5xxServerError, (request, response) -> {
-                        throw new GitHubApiException("GitHub service is currently unavailable", response.getStatusCode().value());
-                    })
-                    .body(String.class);
+            String json = fetchWithPublicFallback("/repos/{owner}/{name}", owner, name,
+                    "Repository not found or is private: " + owner + "/" + name,
+                    "GitHub API rate limit exceeded or access denied",
+                    "GitHub API error: ");
 
             JsonNode root = objectMapper.readTree(json);
             boolean isPrivate = root.path("private").asBoolean(false);
@@ -121,20 +115,10 @@ public class GitHubApiClient {
         log.info("Fetching latest commit SHA for {}/{} on branch {}", owner, name, branch);
 
         try {
-            String json = restClient.get()
-                    .uri("/repos/{owner}/{name}/commits/{branch}", owner, name, branch)
-                    .retrieve()
-                    .onStatus(HttpStatusCode::is4xxClientError, (request, response) -> {
-                        int code = response.getStatusCode().value();
-                        if (code == 404) {
-                            throw new GitHubApiException("Branch or commit not found: " + branch, 404);
-                        }
-                        if (code == 403) {
-                            throw new GitHubRateLimitException("GitHub API rate limit exceeded");
-                        }
-                        throw new GitHubApiException("GitHub API error fetching commit: " + response.getStatusText(), code);
-                    })
-                    .body(String.class);
+            String json = fetchWithPublicFallback("/repos/{owner}/{name}/commits/{branch}", owner, name, branch,
+                    "Branch or commit not found: " + branch,
+                    "GitHub API rate limit exceeded",
+                    "GitHub API error fetching commit: ");
 
             JsonNode root = objectMapper.readTree(json);
             String sha = root.path("sha").asText();
@@ -148,6 +132,42 @@ public class GitHubApiClient {
         } catch (Exception e) {
             log.error("Failed to fetch commit SHA for {}/{}: {}", owner, name, e.getMessage());
             throw new GitHubApiException("Failed to retrieve latest commit SHA from GitHub: " + e.getMessage(), 500);
+        }
+    }
+
+    private String fetchWithPublicFallback(String uriTemplate, String owner, String name, String notFoundMsg, String rateLimitMsg, String genericErrPrefix) {
+        return executeGet(restClient, uriTemplate, new Object[]{owner, name}, notFoundMsg, rateLimitMsg, genericErrPrefix, StringUtils.hasText(gitHubConfig.getToken()));
+    }
+
+    private String fetchWithPublicFallback(String uriTemplate, String owner, String name, String branch, String notFoundMsg, String rateLimitMsg, String genericErrPrefix) {
+        return executeGet(restClient, uriTemplate, new Object[]{owner, name, branch}, notFoundMsg, rateLimitMsg, genericErrPrefix, StringUtils.hasText(gitHubConfig.getToken()));
+    }
+
+    private String executeGet(RestClient client, String uriTemplate, Object[] uriVars, String notFoundMsg, String rateLimitMsg, String genericErrPrefix, boolean allowAnonFallback) {
+        try {
+            return client.get()
+                    .uri(uriTemplate, uriVars)
+                    .retrieve()
+                    .onStatus(HttpStatusCode::is4xxClientError, (request, response) -> {
+                        int code = response.getStatusCode().value();
+                        if (code == 404) {
+                            throw new GitHubApiException(notFoundMsg, 404);
+                        }
+                        if (code == 403) {
+                            throw new GitHubRateLimitException(rateLimitMsg);
+                        }
+                        throw new GitHubApiException(genericErrPrefix + response.getStatusText(), code);
+                    })
+                    .onStatus(HttpStatusCode::is5xxServerError, (request, response) -> {
+                        throw new GitHubApiException("GitHub service is currently unavailable", response.getStatusCode().value());
+                    })
+                    .body(String.class);
+        } catch (GitHubApiException ex) {
+            if (allowAnonFallback && ex.getStatusCode() == 401) {
+                log.warn("GitHub API returned 401 with configured GITHUB_API_TOKEN; retrying unauthenticated for public repo access");
+                return executeGet(anonymousRestClient, uriTemplate, uriVars, notFoundMsg, rateLimitMsg, genericErrPrefix, false);
+            }
+            throw ex;
         }
     }
 }

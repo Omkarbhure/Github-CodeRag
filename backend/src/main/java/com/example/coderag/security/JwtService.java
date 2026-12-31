@@ -9,12 +9,15 @@ import io.jsonwebtoken.security.Keys;
 import jakarta.annotation.PostConstruct;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
+import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.beans.factory.annotation.Value;
+import org.springframework.core.env.Environment;
 import org.springframework.stereotype.Service;
 
 import javax.crypto.SecretKey;
 import java.nio.charset.StandardCharsets;
 import java.time.Instant;
+import java.util.Arrays;
 import java.util.Date;
 import java.util.UUID;
 
@@ -23,16 +26,38 @@ public class JwtService {
 
     private static final Logger log = LoggerFactory.getLogger(JwtService.class);
 
-    @Value("${app.jwt.secret}")
+    static final String DEV_DEFAULT_JWT_SECRET =
+            "404E635266556A586E3272357538782F413F4428472B4B6250645367566B5970";
+
+    @Value("${app.jwt.secret:}")
     private String jwtSecret;
 
     @Value("${app.jwt.expiration-seconds:604800}")
     private long jwtExpirationSeconds;
 
+    @Value("${app.cookie.secure:false}")
+    private boolean cookieSecure;
+
+    @Autowired(required = false)
+    private Environment environment;
+
     private SecretKey key;
 
     @PostConstruct
     public void init() {
+        boolean isProduction = cookieSecure || (environment != null &&
+                Arrays.stream(environment.getActiveProfiles()).anyMatch(p -> p.equalsIgnoreCase("prod") || p.equalsIgnoreCase("production")));
+
+        if (isProduction && (jwtSecret == null || jwtSecret.isBlank() || DEV_DEFAULT_JWT_SECRET.equals(jwtSecret.trim()))) {
+            throw new IllegalStateException(
+                    "JWT_SECRET must be explicitly set to a strong non-default secret in production."
+            );
+        }
+
+        if (jwtSecret == null || jwtSecret.isBlank()) {
+            throw new IllegalStateException("JWT_SECRET must not be blank.");
+        }
+
         byte[] keyBytes;
         if (jwtSecret.matches("^[0-9a-fA-F]+$") && jwtSecret.length() >= 64) {
             keyBytes = Decoders.BASE64URL.decode(jwtSecret);

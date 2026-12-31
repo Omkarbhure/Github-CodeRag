@@ -16,4 +16,6 @@ public interface GitHubRepositoryRepository extends JpaRepository<GitHubReposito
     Optional<GitHubRepository> findByIdAndOwnerId(UUID id, UUID ownerId);
 
     Optional<GitHubRepository> findByOwnerIdAndFullNameAndLatestCommitSha(UUID ownerId, String fullName, String latestCommitSha);
+
+    Optional<GitHubRepository> findByOwnerIdAndFullName(UUID ownerId, String fullName);
 }

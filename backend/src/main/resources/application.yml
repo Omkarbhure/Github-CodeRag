@@ -1,6 +1,12 @@
 server:
   port: ${PORT:8081}
   forward-headers-strategy: ${SERVER_FORWARD_HEADERS_STRATEGY:framework}
+  servlet:
+    session:
+      cookie:
+        http-only: true
+        secure: ${COOKIE_SECURE:false}
+        same-site: ${SESSION_COOKIE_SAME_SITE:Lax}
 
 spring:
   application:
@@ -59,14 +65,19 @@ app:
     max-file-size-mb: ${MAX_FILE_SIZE_MB:10}
   storage:
     repo-base-path: ${REPO_STORAGE_PATH:./data/repos}
+    max-db-file-bytes: ${MAX_DB_FILE_BYTES:524288}
+    max-db-user-bytes: ${MAX_DB_USER_BYTES:20971520}
   indexing:
     core-pool-size: ${INDEXING_CORE_POOL_SIZE:2}
     max-pool-size: ${INDEXING_MAX_POOL_SIZE:3}
     queue-capacity: ${INDEXING_QUEUE_CAPACITY:50}
   rate-limit:
+    store: ${RATE_LIMIT_STORE:postgres}
     import-per-hour: ${RATE_LIMIT_IMPORT_PER_HOUR:5}
     chat-per-hour: ${RATE_LIMIT_CHAT_PER_HOUR:30}
     intelligence-per-hour: ${RATE_LIMIT_INTELLIGENCE_PER_HOUR:15}
+    login-per-hour: ${RATE_LIMIT_LOGIN_PER_HOUR:20}
+    register-per-hour: ${RATE_LIMIT_REGISTER_PER_HOUR:10}
   gemini:
     api-key: ${GEMINI_API_KEY:}
     embedding-model: ${EMBEDDING_MODEL:gemini-embedding-001}
@@ -74,6 +85,7 @@ app:
     base-url: ${GEMINI_API_BASE_URL:https://generativelanguage.googleapis.com}
     daily-quota: ${GEMINI_DAILY_QUOTA:1500}
     quota-enabled: ${GEMINI_QUOTA_ENABLED:true}
+    chat-total-budget-ms: ${GEMINI_CHAT_TOTAL_BUDGET_MS:18000}
   vector-store:
     provider: ${VECTOR_STORE_PROVIDER:pgvector}
   qdrant:

@@ -28,6 +28,10 @@ public class ZipArchiveService {
 
     private static final Logger log = LoggerFactory.getLogger(ZipArchiveService.class);
 
+    static final int MAX_REDIRECT_DEPTH = 5;
+    static final int DEFAULT_MAX_ZIP_ENTRIES = 20_000;
+    static final long EXTRACTED_SIZE_MULTIPLIER = 5L;
+
     private final GitHubConfig gitHubConfig;
 
     public ZipArchiveService(GitHubConfig gitHubConfig) {
@@ -36,6 +40,7 @@ public class ZipArchiveService {
 
     public Path downloadAndExtractRepository(String owner, String name, String commitSha, UUID repositoryId) {
         long maxSizeBytes = gitHubConfig.getMaxRepoSizeMb() * 1024 * 1024;
+        long maxExtractedBytes = maxSizeBytes * EXTRACTED_SIZE_MULTIPLIER;
         Path targetDir = Paths.get(gitHubConfig.getRepoBasePath(), repositoryId.toString()).toAbsolutePath().normalize();
 
         try {
@@ -50,15 +55,15 @@ public class ZipArchiveService {
             String downloadUrl = String.format("https://github.com/%s/%s/archive/%s.zip", owner, name, commitSha);
             log.info("Downloading repository archive from: {}", downloadUrl);
 
-            downloadZipWithLimit(downloadUrl, tempZipFile, maxSizeBytes);
+            downloadZipWithLimit(downloadUrl, tempZipFile, maxSizeBytes, 0);
             log.info("Repository zip downloaded successfully (size: {} bytes). Extracting...", Files.size(tempZipFile));
 
-            extractZipSafely(tempZipFile, targetDir);
+            extractZipSafely(tempZipFile, targetDir, maxExtractedBytes, DEFAULT_MAX_ZIP_ENTRIES);
             log.info("Repository extracted successfully to {}", targetDir);
 
             return targetDir;
 
-        } catch (RepoTooLargeException e) {
+        } catch (RepoTooLargeException | SecurityException e) {
             cleanUpDirectory(targetDir);
             throw e;
         } catch (Exception e) {
@@ -74,34 +79,113 @@ public class ZipArchiveService {
         }
     }
 
-    private void downloadZipWithLimit(String downloadUrl, Path destination, long maxSizeBytes) throws IOException {
-        URL url = URI.create(downloadUrl).toURL();
-        HttpURLConnection connection = (HttpURLConnection) url.openConnection();
+    static boolean shouldSendGitHubToken(URI uri) {
+        if (uri == null || uri.getScheme() == null || uri.getHost() == null) {
+            return false;
+        }
+        String scheme = uri.getScheme().toLowerCase();
+        String host = uri.getHost().toLowerCase();
+        return "https".equals(scheme) && ("github.com".equals(host) || "api.github.com".equals(host));
+    }
+
+    protected HttpURLConnection openConnection(URI uri) throws IOException {
+        return (HttpURLConnection) uri.toURL().openConnection();
+    }
+
+    void downloadZipWithLimit(String downloadUrl, Path destination, long maxSizeBytes, int redirectDepth) throws IOException {
+        if (redirectDepth > MAX_REDIRECT_DEPTH) {
+            throw new GitHubApiException("Too many redirects while downloading repository archive", 502);
+        }
+
+        URI uri = URI.create(downloadUrl);
+        if (!"https".equalsIgnoreCase(uri.getScheme())) {
+            throw new SecurityException("Refusing non-HTTPS repository archive URL: " + uri.getScheme());
+        }
+
+        HttpURLConnection connection = openConnection(uri);
         connection.setRequestMethod("GET");
         connection.setRequestProperty("User-Agent", "GitHub-CodeRAG-Application");
-        connection.setInstanceFollowRedirects(true);
+        connection.setInstanceFollowRedirects(false);
         connection.setConnectTimeout(15000);
         connection.setReadTimeout(30000);
 
-        if (StringUtils.hasText(gitHubConfig.getToken())) {
+        if (StringUtils.hasText(gitHubConfig.getToken()) && shouldSendGitHubToken(uri)) {
             connection.setRequestProperty("Authorization", "Bearer " + gitHubConfig.getToken().trim());
         }
 
         int responseCode = connection.getResponseCode();
-        // Follow redirects manually if needed (GitHub redirects /archive/ to codeload)
-        if (responseCode == HttpURLConnection.HTTP_MOVED_TEMP || responseCode == HttpURLConnection.HTTP_MOVED_PERM || responseCode == 307 || responseCode == 308) {
-            String redirectUrl = connection.getHeaderField("Location");
-            if (redirectUrl != null) {
-                connection.disconnect();
-                downloadZipWithLimit(redirectUrl, destination, maxSizeBytes);
-                return;
+        if (responseCode == HttpURLConnection.HTTP_MOVED_TEMP
+                || responseCode == HttpURLConnection.HTTP_MOVED_PERM
+                || responseCode == 303
+                || responseCode == 307
+                || responseCode == 308) {
+            String redirectLocation = connection.getHeaderField("Location");
+            connection.disconnect();
+            if (!StringUtils.hasText(redirectLocation)) {
+                throw new GitHubApiException("Redirect missing Location header", responseCode);
             }
+            URI nextUri = uri.resolve(redirectLocation.trim());
+            downloadZipWithLimit(nextUri.toString(), destination, maxSizeBytes, redirectDepth + 1);
+            return;
+        }
+
+        // If GitHub rejects a stale/invalid token on a public repo, retry unauthenticated once
+        if (responseCode == HttpURLConnection.HTTP_UNAUTHORIZED
+                && StringUtils.hasText(gitHubConfig.getToken())
+                && shouldSendGitHubToken(uri)) {
+            connection.disconnect();
+            log.warn("GitHub archive download returned 401 with configured token; retrying unauthenticated for {}", uri);
+            retryDownloadWithoutToken(uri, destination, maxSizeBytes, redirectDepth);
+            return;
         }
 
         if (responseCode != HttpURLConnection.HTTP_OK) {
+            connection.disconnect();
             throw new GitHubApiException("Failed to download repository archive from GitHub (HTTP " + responseCode + ")", responseCode);
         }
 
+        streamToFile(connection, destination, maxSizeBytes);
+    }
+
+    private void retryDownloadWithoutToken(URI uri, Path destination, long maxSizeBytes, int redirectDepth) throws IOException {
+        HttpURLConnection connection = openConnection(uri);
+        connection.setRequestMethod("GET");
+        connection.setRequestProperty("User-Agent", "GitHub-CodeRAG-Application");
+        connection.setInstanceFollowRedirects(false);
+        connection.setConnectTimeout(15000);
+        connection.setReadTimeout(30000);
+
+        int responseCode = connection.getResponseCode();
+        if (responseCode == HttpURLConnection.HTTP_MOVED_TEMP
+                || responseCode == HttpURLConnection.HTTP_MOVED_PERM
+                || responseCode == 303
+                || responseCode == 307
+                || responseCode == 308) {
+            String redirectLocation = connection.getHeaderField("Location");
+            connection.disconnect();
+            if (!StringUtils.hasText(redirectLocation)) {
+                throw new GitHubApiException("Redirect missing Location header", responseCode);
+            }
+            URI nextUri = uri.resolve(redirectLocation.trim());
+            if (!"https".equalsIgnoreCase(nextUri.getScheme())) {
+                throw new SecurityException("Refusing non-HTTPS redirect: " + nextUri.getScheme());
+            }
+            if (redirectDepth + 1 > MAX_REDIRECT_DEPTH) {
+                throw new GitHubApiException("Too many redirects while downloading repository archive", 502);
+            }
+            retryDownloadWithoutToken(nextUri, destination, maxSizeBytes, redirectDepth + 1);
+            return;
+        }
+
+        if (responseCode != HttpURLConnection.HTTP_OK) {
+            connection.disconnect();
+            throw new GitHubApiException("Failed to download repository archive from GitHub (HTTP " + responseCode + ")", responseCode);
+        }
+
+        streamToFile(connection, destination, maxSizeBytes);
+    }
+
+    private void streamToFile(HttpURLConnection connection, Path destination, long maxSizeBytes) throws IOException {
         try (InputStream in = new BufferedInputStream(connection.getInputStream());
              FileOutputStream out = new FileOutputStream(destination.toFile())) {
 
@@ -124,12 +208,22 @@ public class ZipArchiveService {
         }
     }
 
-    private void extractZipSafely(Path zipFilePath, Path targetDir) throws IOException {
+    void extractZipSafely(Path zipFilePath, Path targetDir, long maxExtractedBytes, int maxEntries) throws IOException {
         String rootPrefix = null;
+        long totalExtractedBytes = 0;
+        int entryCount = 0;
+        Path normalizedTarget = targetDir.toAbsolutePath().normalize();
 
         try (ZipInputStream zis = new ZipInputStream(new BufferedInputStream(Files.newInputStream(zipFilePath)))) {
             ZipEntry entry;
             while ((entry = zis.getNextEntry()) != null) {
+                entryCount++;
+                if (entryCount > maxEntries) {
+                    throw new RepoTooLargeException(
+                            "Repository archive exceeds maximum allowed file entry count (" + maxEntries + ")"
+                    );
+                }
+
                 String entryName = entry.getName().replace('\\', '/');
 
                 // Determine root folder prefix added by GitHub (e.g. repo-name-sha/)
@@ -150,10 +244,10 @@ public class ZipArchiveService {
                     continue;
                 }
 
-                Path resolvedPath = targetDir.resolve(relativePath).normalize();
+                Path resolvedPath = normalizedTarget.resolve(relativePath).normalize();
 
                 // Zip Slip protection
-                if (!resolvedPath.startsWith(targetDir)) {
+                if (!resolvedPath.startsWith(normalizedTarget)) {
                     throw new SecurityException("Zip Slip vulnerability detected: " + entryName);
                 }
 
@@ -167,6 +261,13 @@ public class ZipArchiveService {
                         byte[] buffer = new byte[8192];
                         int len;
                         while ((len = zis.read(buffer)) > 0) {
+                            totalExtractedBytes += len;
+                            if (totalExtractedBytes > maxExtractedBytes) {
+                                throw new RepoTooLargeException(
+                                        String.format("Extracted repository contents exceed the maximum limit (%.2f MB)",
+                                                (double) maxExtractedBytes / (1024 * 1024))
+                                );
+                            }
                             fos.write(buffer, 0, len);
                         }
                     }

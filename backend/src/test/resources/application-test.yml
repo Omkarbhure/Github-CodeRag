@@ -36,6 +36,8 @@ app:
     embedding-model: text-embedding-004
     chat-model: gemini-1.5-flash
     base-url: http://localhost:9999
+  rate-limit:
+    store: memory
   vector-store:
     provider: qdrant
   qdrant:

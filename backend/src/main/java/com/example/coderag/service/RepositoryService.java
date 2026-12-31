@@ -9,8 +9,12 @@ import com.example.coderag.dto.RepositoryFileDto;
 import com.example.coderag.dto.RepositorySummaryDto;
 import com.example.coderag.dto.SearchRequestDto;
 import com.example.coderag.dto.SearchResultDto;
+import com.example.coderag.exception.ConflictException;
+import com.example.coderag.exception.GitHubApiException;
 import com.example.coderag.exception.RepoTooLargeException;
+import com.example.coderag.exception.RepositoryValidationException;
 import com.example.coderag.exception.ResourceNotFoundException;
+import org.springframework.dao.DataIntegrityViolationException;
 import com.example.coderag.github.FileFilterService;
 import com.example.coderag.github.GitHubApiClient;
 import com.example.coderag.github.GitHubConfig;
@@ -77,6 +81,14 @@ public class RepositoryService {
         this.gitHubConfig = gitHubConfig;
     }
 
+    private static final List<IndexingStatus> ACTIVE_STATUSES = List.of(
+            IndexingStatus.PENDING,
+            IndexingStatus.DOWNLOADING,
+            IndexingStatus.SCANNING,
+            IndexingStatus.CHUNKING,
+            IndexingStatus.EMBEDDING
+    );
+
     public RepositorySummaryDto importRepository(UUID userId, ImportRepositoryRequest request) {
         GitHubApiClient.ParsedRepoUrl parsedUrl = gitHubApiClient.parseUrl(request.getGithubUrl());
         log.info("Importing repository: {} for user: {}", parsedUrl.fullName(), userId);
@@ -97,23 +109,45 @@ public class RepositoryService {
         // 3. Get default branch + latest commit SHA
         String commitSha = gitHubApiClient.getLatestCommitSha(parsedUrl.owner(), parsedUrl.name(), metadata.defaultBranch());
 
-        // 4. Check if exact (user, repo, commitSha) is already indexed and COMPLETED
+        // 4. Look up existing repo for (user, fullName) to prevent duplicates under concurrent imports
         Optional<GitHubRepository> existingRepoOpt = repositoryRepository
-                .findByOwnerIdAndFullNameAndLatestCommitSha(userId, metadata.fullName(), commitSha);
+                .findByOwnerIdAndFullName(userId, metadata.fullName());
 
         if (existingRepoOpt.isPresent()) {
             GitHubRepository existingRepo = existingRepoOpt.get();
             Optional<IndexingJob> latestJob = indexingJobRepository.findTopByRepositoryIdOrderByStartedAtDesc(existingRepo.getId());
-            if (latestJob.isPresent() && latestJob.get().getStatus() == IndexingStatus.COMPLETED) {
-                log.info("Repository {}/{} at commit {} already indexed for user {}",
-                        parsedUrl.owner(), parsedUrl.name(), commitSha, userId);
-                return buildSummaryDto(existingRepo, latestJob.get(), true);
+            if (latestJob.isPresent()) {
+                IndexingStatus status = latestJob.get().getStatus();
+                if (ACTIVE_STATUSES.contains(status)) {
+                    log.info("Repository {} already has an active indexing job [{}] ({}); returning active job",
+                            metadata.fullName(), latestJob.get().getId(), status);
+                    return buildSummaryDto(existingRepo, latestJob.get(), false);
+                }
+                boolean sameCommit = commitSha.equals(existingRepo.getLatestCommitSha());
+                boolean missingFileContent = repositoryFileRepository.existsByRepositoryIdAndSkippedFalseAndContentIsNull(existingRepo.getId());
+                if (status == IndexingStatus.COMPLETED && sameCommit && !missingFileContent) {
+                    log.info("Repository {}/{} at commit {} already indexed with DB content for user {}",
+                            parsedUrl.owner(), parsedUrl.name(), commitSha, userId);
+                    return buildSummaryDto(existingRepo, latestJob.get(), true);
+                }
+                if (status == IndexingStatus.COMPLETED && sameCommit && missingFileContent) {
+                    log.info("Repository {} at commit {} is missing DB file content; restoring via re-index",
+                            metadata.fullName(), commitSha);
+                }
             }
         }
 
-        // 5. Create or update repository entity
-        GitHubRepository repository = existingRepoOpt.orElseGet(() ->
-                GitHubRepository.builder()
+        // 5. Create or update repository entity (safe against concurrent inserts via unique constraint)
+        GitHubRepository repository;
+        if (existingRepoOpt.isPresent()) {
+            repository = existingRepoOpt.get();
+            repository.setLatestCommitSha(commitSha);
+            repository.setSizeKb(metadata.sizeKb());
+            repository.setDefaultBranch(metadata.defaultBranch());
+            repository = repositoryRepository.save(repository);
+        } else {
+            try {
+                repository = repositoryRepository.save(GitHubRepository.builder()
                         .owner(metadata.owner())
                         .name(metadata.name())
                         .fullName(metadata.fullName())
@@ -122,12 +156,17 @@ public class RepositoryService {
                         .url(metadata.htmlUrl())
                         .sizeKb(metadata.sizeKb())
                         .ownerId(userId)
-                        .build()
-        );
-        repository.setLatestCommitSha(commitSha);
-        repository.setSizeKb(metadata.sizeKb());
-        repository.setDefaultBranch(metadata.defaultBranch());
-        repository = repositoryRepository.save(repository);
+                        .build());
+            } catch (DataIntegrityViolationException ex) {
+                // Concurrent import created the row first; return its active/latest job
+                GitHubRepository concurrentRepo = repositoryRepository
+                        .findByOwnerIdAndFullName(userId, metadata.fullName())
+                        .orElseThrow(() -> ex);
+                IndexingJob latestJob = indexingJobRepository.findTopByRepositoryIdOrderByStartedAtDesc(concurrentRepo.getId()).orElse(null);
+                boolean completed = latestJob != null && latestJob.getStatus() == IndexingStatus.COMPLETED;
+                return buildSummaryDto(concurrentRepo, latestJob, completed);
+            }
+        }
 
         // 6. Create IndexingJob in PENDING status
         IndexingJob job = IndexingJob.builder()
@@ -154,14 +193,19 @@ public class RepositoryService {
         GitHubRepository repository = repositoryRepository.findByIdAndOwnerId(repositoryId, userId)
                 .orElseThrow(() -> new ResourceNotFoundException("Repository not found with id: " + repositoryId));
 
-        String commitSha = repository.getLatestCommitSha();
-        try {
-            commitSha = gitHubApiClient.getLatestCommitSha(repository.getOwner(), repository.getName(), repository.getDefaultBranch());
-            repository.setLatestCommitSha(commitSha);
-            repository = repositoryRepository.save(repository);
-        } catch (Exception e) {
-            log.warn("Could not fetch latest commit from GitHub for re-index, using existing commit {}", commitSha);
+        // Reject re-indexing while a job is already running
+        Optional<IndexingJob> latestJobOpt = indexingJobRepository.findTopByRepositoryIdOrderByStartedAtDesc(repository.getId());
+        if (latestJobOpt.isPresent() && ACTIVE_STATUSES.contains(latestJobOpt.get().getStatus())) {
+            throw new ConflictException("An indexing job is already running for this repository (" + latestJobOpt.get().getStatus() + ")");
         }
+
+        // Verify repo is still accessible and public before re-indexing
+        GitHubApiClient.GitHubRepoMetadata metadata = gitHubApiClient.getRepoMetadata(repository.getOwner(), repository.getName());
+        String commitSha = gitHubApiClient.getLatestCommitSha(repository.getOwner(), repository.getName(), metadata.defaultBranch());
+        repository.setDefaultBranch(metadata.defaultBranch());
+        repository.setSizeKb(metadata.sizeKb());
+        repository.setLatestCommitSha(commitSha);
+        repository = repositoryRepository.save(repository);
 
         IndexingJob job = IndexingJob.builder()
                 .repositoryId(repository.getId())
@@ -305,6 +349,12 @@ public class RepositoryService {
             throw new ResourceNotFoundException("File not found or was skipped during indexing: " + normalizedPath);
         }
 
+        RepositoryFile repoFile = fileOpt.get();
+        // Primary source: persistent PostgreSQL storage (survives ephemeral container restarts)
+        if (repoFile.getContent() != null) {
+            return repoFile.getContent();
+        }
+
         Path repoDir = Path.of(gitHubConfig.getRepoBasePath(), repositoryId.toString()).toAbsolutePath().normalize();
         Path targetFile = repoDir.resolve(normalizedPath).normalize();
 
@@ -317,16 +367,15 @@ public class RepositoryService {
             }
         }
 
-        // Ephemeral-disk fallback (e.g. after container restart/redeploy on Render Free):
-        // reconstruct exact line-numbered source file from indexed code_chunks in PostgreSQL.
+        // Legacy fallback for repos indexed before V8 content persistence
         List<CodeChunk> chunks = codeChunkRepository.findByRepositoryIdAndFilePathOrderByStartLineAsc(repositoryId, normalizedPath);
         if (chunks != null && !chunks.isEmpty()) {
-            log.info("File {} missing on disk for repo {}; reconstructed from {} indexed DB chunk(s)",
+            log.info("File {} missing in DB and disk for repo {}; reconstructed from {} indexed DB chunk(s)",
                     normalizedPath, repositoryId, chunks.size());
             return reconstructFileFromChunks(chunks);
         }
 
-        throw new ResourceNotFoundException("File not found on disk: " + normalizedPath);
+        throw new ResourceNotFoundException("File not found in storage: " + normalizedPath);
     }
 
     private String reconstructFileFromChunks(List<CodeChunk> chunks) {

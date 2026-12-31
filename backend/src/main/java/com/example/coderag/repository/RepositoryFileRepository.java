@@ -27,6 +27,17 @@ public interface RepositoryFileRepository extends JpaRepository<RepositoryFile, 
 
     Optional<RepositoryFile> findByRepositoryIdAndFilePath(UUID repositoryId, String filePath);
 
+    boolean existsByRepositoryIdAndSkippedFalseAndContentIsNull(UUID repositoryId);
+
+    @org.springframework.data.jpa.repository.Query("""
+            SELECT COALESCE(SUM(rf.contentSizeBytes), 0)
+            FROM RepositoryFile rf
+            WHERE rf.repositoryId IN (
+                SELECT r.id FROM GitHubRepository r WHERE r.ownerId = :ownerId
+            )
+            """)
+    long sumContentSizeBytesByOwnerId(@org.springframework.data.repository.query.Param("ownerId") UUID ownerId);
+
     @org.springframework.data.jpa.repository.Modifying
     @org.springframework.transaction.annotation.Transactional
     void deleteByRepositoryId(UUID repositoryId);
