@@ -1,5 +1,6 @@
 server:
   port: ${PORT:8081}
+  forward-headers-strategy: ${SERVER_FORWARD_HEADERS_STRATEGY:framework}
 
 spring:
   application:
@@ -36,7 +37,7 @@ spring:
             scope:
               - read:user
               - user:email
-            redirect-uri: "{baseUrl}/login/oauth2/code/{registrationId}"
+            redirect-uri: ${GITHUB_OAUTH_REDIRECT_URI:{baseUrl}/login/oauth2/code/{registrationId}}
 
 app:
   jwt:

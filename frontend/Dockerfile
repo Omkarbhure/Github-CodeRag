@@ -13,6 +13,14 @@ WORKDIR /app
 COPY --from=deps /app/node_modules ./node_modules
 COPY . .
 
+# Build-time configuration (required because Next.js inlines NEXT_PUBLIC_* and rewrites at build time)
+ARG NEXT_PUBLIC_API_URL
+ARG NEXT_PUBLIC_API_PROXY
+ARG BACKEND_URL
+ENV NEXT_PUBLIC_API_URL=${NEXT_PUBLIC_API_URL}
+ENV NEXT_PUBLIC_API_PROXY=${NEXT_PUBLIC_API_PROXY}
+ENV BACKEND_URL=${BACKEND_URL}
+
 ENV NEXT_TELEMETRY_DISABLED=1
 ENV NODE_ENV=production
 ENV BUILD_STANDALONE=true

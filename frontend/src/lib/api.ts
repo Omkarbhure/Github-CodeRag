@@ -1,6 +1,12 @@
 import { ApiError } from '@/types/auth';
 
-const API_BASE_URL = process.env.NEXT_PUBLIC_API_URL || 'http://localhost:8081';
+const rawApiUrl = process.env.NEXT_PUBLIC_API_URL?.trim();
+const API_BASE_URL =
+  process.env.NEXT_PUBLIC_API_PROXY === 'true' || rawApiUrl === '' || rawApiUrl === '/'
+    ? ''
+    : rawApiUrl
+      ? rawApiUrl.replace(/\/$/, '')
+      : 'http://localhost:8081';
 
 export class ApiClientError extends Error {
   status: number;
