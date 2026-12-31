@@ -455,7 +455,7 @@ export default function RepositoryDetailPage() {
         )}
 
         {/* Tab Selector */}
-        <div className="flex items-center gap-1 sm:gap-2 border-b border-white/[0.08] overflow-x-auto no-scrollbar scroll-smooth">
+        <div className="flex items-center gap-1 sm:gap-2 border-b border-white/[0.08] overflow-x-auto custom-scrollbar scroll-smooth pb-0.5">
           <button
             onClick={() => setActiveTab('architecture')}
             className={`flex items-center gap-2 border-b-2 px-3 sm:px-4 py-2.5 text-xs font-semibold transition whitespace-nowrap shrink-0 ${
@@ -605,8 +605,8 @@ export default function RepositoryDetailPage() {
                         </div>
 
                         {isExpanded && chunk.content && (
-                          <div className="mt-3 rounded-xl bg-[#070a12] border border-white/[0.08] p-3.5 font-mono text-[11px] text-slate-200 overflow-x-auto shadow-inner">
-                            <pre className="whitespace-pre overflow-x-auto">{chunk.content}</pre>
+                          <div className="mt-3 rounded-xl bg-[#070a12] border border-white/[0.08] p-3.5 font-mono text-[11px] text-slate-200 max-h-96 overflow-auto custom-scrollbar shadow-inner">
+                            <pre className="whitespace-pre">{chunk.content}</pre>
                           </div>
                         )}
                       </div>
@@ -825,8 +825,8 @@ export default function RepositoryDetailPage() {
                         </div>
 
                         {/* Code snippet */}
-                        <div className="rounded-xl bg-[#070a12] border border-white/[0.08] p-3.5 font-mono text-[11px] text-slate-200 overflow-x-auto max-h-72">
-                          <pre className="whitespace-pre overflow-x-auto">{result.content}</pre>
+                        <div className="rounded-xl bg-[#070a12] border border-white/[0.08] p-3.5 font-mono text-[11px] text-slate-200 max-h-72 overflow-auto custom-scrollbar">
+                          <pre className="whitespace-pre">{result.content}</pre>
                         </div>
                       </div>
                     ))}
@@ -1022,7 +1022,7 @@ export default function RepositoryDetailPage() {
                           className="fixed inset-0 z-20"
                           onClick={() => setFileSelectorOpen(false)}
                         />
-                        <div className="absolute z-30 mt-1 max-h-56 w-full overflow-y-auto rounded-xl border border-white/[0.1] bg-[#0d1322] p-1.5 shadow-2xl divide-y divide-white/[0.06]">
+                        <div className="absolute z-30 mt-1 max-h-56 w-full overflow-y-auto overscroll-contain custom-scrollbar rounded-xl border border-white/[0.1] bg-[#0d1322] p-1.5 shadow-2xl divide-y divide-white/[0.06]">
                           {filteredRepoFiles.length === 0 ? (
                             <div className="p-3 text-center text-xs text-slate-400 font-mono">
                               No matching repository files found.
@@ -1204,8 +1204,8 @@ export default function RepositoryDetailPage() {
                             </Link>
                           </div>
 
-                          <div className="rounded-xl bg-[#070a12] border border-white/[0.08] p-3.5 font-mono text-[11px] text-slate-200 overflow-x-auto max-h-60">
-                            <pre className="whitespace-pre overflow-x-auto">{chunk.content}</pre>
+                          <div className="rounded-xl bg-[#070a12] border border-white/[0.08] p-3.5 font-mono text-[11px] text-slate-200 max-h-60 overflow-auto custom-scrollbar">
+                            <pre className="whitespace-pre">{chunk.content}</pre>
                           </div>
                         </div>
                       ))}

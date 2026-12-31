@@ -267,8 +267,8 @@ export function CodeViewerPanel({
       </div>
 
       {/* Editor Body */}
-      <div className="relative flex-1 min-h-0 bg-slate-900 flex">
-        <div className="flex-1 h-full min-w-0">
+      <div className="relative flex-1 min-h-0 overflow-hidden bg-slate-900 flex">
+        <div className="flex-1 h-full min-h-0 min-w-0">
           {isLoading ? (
             <div className="flex h-full flex-col items-center justify-center gap-3 text-slate-400">
               <Loader2 className="h-8 w-8 animate-spin text-indigo-400" />
@@ -335,7 +335,7 @@ export function CodeViewerPanel({
               </button>
             </div>
 
-            <div className="flex-1 overflow-y-auto p-3 space-y-2.5 text-xs">
+            <div className="flex-1 min-h-0 overflow-y-auto overscroll-contain custom-scrollbar p-3 space-y-2.5 text-xs">
               {loadingRelated ? (
                 <div className="flex flex-col items-center justify-center py-10 gap-2 text-slate-400">
                   <Loader2 className="h-5 w-5 animate-spin text-indigo-400" />

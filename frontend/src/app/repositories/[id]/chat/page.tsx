@@ -351,11 +351,11 @@ export default function RepositoryChatPage() {
       </header>
 
       {/* Main Split Layout */}
-      <main className="flex-1 min-h-0 p-3 sm:p-4">
-        <div className="h-full grid grid-cols-1 md:grid-cols-12 gap-3 sm:gap-4">
+      <main className="flex-1 min-h-0 overflow-hidden p-3 sm:p-4">
+        <div className="h-full min-h-0 overflow-hidden grid grid-cols-1 grid-rows-[minmax(0,1fr)] md:grid-cols-12 gap-3 sm:gap-4">
           {/* Left: Chat Panel (~40-45% width) */}
           <div
-            className={`h-full md:col-span-5 ${
+            className={`h-full min-h-0 min-w-0 overflow-hidden md:col-span-5 ${
               mobileTab === 'chat' ? 'block' : 'hidden md:block'
             }`}
           >
@@ -386,7 +386,7 @@ export default function RepositoryChatPage() {
 
           {/* Right: Monaco Code Viewer (~55-60% width) */}
           <div
-            className={`h-full md:col-span-7 ${
+            className={`h-full min-h-0 min-w-0 overflow-hidden md:col-span-7 ${
               mobileTab === 'code' ? 'block' : 'hidden md:block'
             }`}
           >

@@ -133,12 +133,13 @@ export function GroundedMarkdown({
           </code>
         );
       } else if ((tok.startsWith('**') && tok.endsWith('**')) || (tok.startsWith('__') && tok.endsWith('__'))) {
+        const inner = tok.slice(2, -2);
         nodes.push(
           <strong
             key={`${prefix}-b-${k++}`}
             className="font-bold text-white px-0.5 text-[13px] sm:text-[13.5px] tracking-tight"
           >
-            {tok.slice(2, -2)}
+            {inner.includes('`') ? renderFormattedText(inner, `${prefix}-bi-${k}`) : inner}
           </strong>
         );
       }
@@ -206,7 +207,7 @@ export function GroundedMarkdown({
                   )}
                 </button>
               </div>
-              <pre className="overflow-x-auto p-4 font-mono text-xs font-medium text-slate-200 whitespace-pre leading-relaxed">
+              <pre className="max-h-[420px] overflow-auto custom-scrollbar p-4 font-mono text-xs font-medium text-slate-200 whitespace-pre leading-relaxed">
                 {codeBody}
               </pre>
             </div>

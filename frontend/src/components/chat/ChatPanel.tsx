@@ -72,9 +72,9 @@ export function ChatPanel({
   const activeConv = conversations.find((c) => c.id === activeConversationId);
 
   return (
-    <div className="flex h-full flex-col rounded-2xl border border-white/[0.08] bg-[#0c101d] shadow-2xl overflow-hidden">
+    <div className="flex h-full min-h-0 flex-col rounded-2xl border border-white/[0.08] bg-[#0c101d] shadow-2xl overflow-hidden">
       {/* Top Thread Bar */}
-      <div className="flex items-center justify-between border-b border-white/[0.08] bg-[#090d18] px-4 py-2.5">
+      <div className="flex shrink-0 items-center justify-between border-b border-white/[0.08] bg-[#090d18] px-4 py-2.5">
         <div className="relative flex-1 mr-2">
           <button
             type="button"
@@ -90,7 +90,7 @@ export function ChatPanel({
 
           {/* Thread Switcher Dropdown */}
           {isThreadDropdownOpen && (
-            <div className="absolute left-0 top-full z-30 mt-1 max-h-60 w-full overflow-y-auto rounded-xl border border-white/[0.1] bg-[#0d1322] p-1.5 shadow-2xl backdrop-blur-xl">
+            <div className="absolute left-0 top-full z-30 mt-1 max-h-60 w-full overflow-y-auto overscroll-contain custom-scrollbar rounded-xl border border-white/[0.1] bg-[#0d1322] p-1.5 shadow-2xl backdrop-blur-xl">
               {loadingConversations ? (
                 <div className="py-4 text-center text-xs font-mono text-slate-400">Loading threads...</div>
               ) : conversations.length === 0 ? (
@@ -137,7 +137,7 @@ export function ChatPanel({
       </div>
 
       {/* Messages Stream */}
-      <div className="flex-1 overflow-y-auto p-4 space-y-4">
+      <div className="flex-1 min-h-0 overflow-y-auto overflow-x-hidden overscroll-contain custom-scrollbar p-4 space-y-4">
         {loadingMessages ? (
           <div className="flex h-full flex-col items-center justify-center gap-2 text-xs font-mono text-slate-400">
             <Loader2 className="h-6 w-6 animate-spin text-indigo-400" />
@@ -188,7 +188,7 @@ export function ChatPanel({
                 )}
 
                 <div
-                  className={`max-w-[88%] rounded-2xl p-3.5 shadow-sm ${
+                  className={`max-w-[88%] min-w-0 break-words rounded-2xl p-3.5 shadow-sm ${
                     msg.role === 'USER'
                       ? 'bg-indigo-600 text-white rounded-tr-none'
                       : 'bg-[#0f1629] border border-white/[0.08] text-slate-100 rounded-tl-none'
@@ -233,14 +233,14 @@ export function ChatPanel({
 
       {/* Chat Error Banner */}
       {chatError && (
-        <div className="mx-3 mb-2 flex items-center gap-2 rounded-xl bg-rose-950/60 p-2.5 text-xs text-rose-300 border border-rose-500/30">
+        <div className="mx-3 mb-2 shrink-0 flex items-center gap-2 rounded-xl bg-rose-950/60 p-2.5 text-xs text-rose-300 border border-rose-500/30">
           <AlertTriangle className="h-4 w-4 shrink-0 text-rose-400" />
-          <span>{chatError}</span>
+          <span className="break-words min-w-0">{chatError}</span>
         </div>
       )}
 
       {/* Input Box */}
-      <div className="border-t border-white/[0.08] p-3 bg-[#090d18]">
+      <div className="shrink-0 border-t border-white/[0.08] p-3 bg-[#090d18]">
         <form onSubmit={handleSubmit} className="flex items-center gap-2">
           <input
             type="text"
