@@ -36,6 +36,8 @@ app:
     embedding-model: text-embedding-004
     chat-model: gemini-1.5-flash
     base-url: http://localhost:9999
+  vector-store:
+    provider: qdrant
   qdrant:
     url: http://localhost:6333
     collection-name: code_chunks

@@ -16,8 +16,8 @@ WORKDIR /app
 # Install curl for health check probing
 RUN apk add --no-cache curl
 
-# Run as non-root user for security
-RUN addgroup -S coderag && adduser -S coderag -G coderag
+# Run as non-root user with UID 1000 (required by Hugging Face Spaces and safe everywhere)
+RUN addgroup -g 1000 -S coderag && adduser -u 1000 -S coderag -G coderag
 
 # Create directory for on-disk repository extracts
 RUN mkdir -p /app/data/repos && chown -R coderag:coderag /app
@@ -27,11 +27,11 @@ COPY --from=builder --chown=coderag:coderag /build/target/coderag-*.jar app.jar
 
 USER coderag
 
-EXPOSE 8081
-ENV PORT=8081 \
+EXPOSE 7860
+ENV PORT=7860 \
     REPO_STORAGE_PATH=/app/data/repos
 
-HEALTHCHECK --interval=30s --timeout=5s --start-period=40s --retries=3 \
+HEALTHCHECK --interval=30s --timeout=5s --start-period=60s --retries=3 \
   CMD curl -f http://localhost:${PORT}/api/health || exit 1
 
 ENTRYPOINT ["java", "-XX:+UseContainerSupport", "-XX:MaxRAMPercentage=75.0", "-Djava.security.egd=file:/dev/./urandom", "-jar", "app.jar"]

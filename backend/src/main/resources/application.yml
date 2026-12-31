@@ -74,6 +74,8 @@ app:
     base-url: ${GEMINI_API_BASE_URL:https://generativelanguage.googleapis.com}
     daily-quota: ${GEMINI_DAILY_QUOTA:1500}
     quota-enabled: ${GEMINI_QUOTA_ENABLED:true}
+  vector-store:
+    provider: ${VECTOR_STORE_PROVIDER:pgvector}
   qdrant:
     url: ${QDRANT_URL:http://localhost:6333}
     api-key: ${QDRANT_API_KEY:}
