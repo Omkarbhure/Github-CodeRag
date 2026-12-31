@@ -4,7 +4,7 @@ import React, { useEffect, useState, useCallback } from 'react';
 import { useRouter, useParams, useSearchParams } from 'next/navigation';
 import Link from 'next/link';
 import { useAuth } from '@/context/AuthContext';
-import { apiFetch } from '@/lib/api';
+import { apiFetch, API_BASE_URL } from '@/lib/api';
 import {
   RepositoryDetail,
   Conversation,
@@ -183,8 +183,7 @@ export default function RepositoryChatPage() {
     setFileError(null);
 
     try {
-      const apiBase = process.env.NEXT_PUBLIC_API_URL || 'http://localhost:8081';
-      const res = await fetch(`${apiBase}/api/repositories/${repoId}/files/content?path=${encodeURIComponent(filePath)}`, {
+      const res = await fetch(`${API_BASE_URL}/api/repositories/${repoId}/files/content?path=${encodeURIComponent(filePath)}`, {
         credentials: 'include'
       });
 

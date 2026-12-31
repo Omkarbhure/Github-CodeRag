@@ -4,12 +4,13 @@ import React, { useEffect, useState, useCallback, useMemo } from 'react';
 import { useRouter, useParams } from 'next/navigation';
 import Link from 'next/link';
 import { useAuth } from '@/context/AuthContext';
-import { apiFetch } from '@/lib/api';
+import { apiFetch, API_BASE_URL } from '@/lib/api';
 import {
   RepositoryDetail,
   RepositoryFile,
   CodeChunk,
   SearchResult,
+  SearchAnswerResponse,
   PageResponse,
   ArchitectureOverview,
   BugInvestigationResponse
@@ -79,6 +80,8 @@ export default function RepositoryDetailPage() {
   const [semanticQuery, setSemanticQuery] = useState('');
   const [topK, setTopK] = useState(10);
   const [searchResults, setSearchResults] = useState<SearchResult[] | null>(null);
+  const [searchAnswer, setSearchAnswer] = useState<string | null>(null);
+  const [searchAnswerError, setSearchAnswerError] = useState<string | null>(null);
   const [isSearching, setIsSearching] = useState(false);
   const [searchError, setSearchError] = useState<string | null>(null);
 
@@ -118,8 +121,7 @@ export default function RepositoryDetailPage() {
     setLoadingFileContent(true);
 
     try {
-      const apiBase = process.env.NEXT_PUBLIC_API_URL || 'http://localhost:8081';
-      const res = await fetch(`${apiBase}/api/repositories/${repoId}/files/content?path=${encodeURIComponent(filePath)}`, {
+      const res = await fetch(`${API_BASE_URL}/api/repositories/${repoId}/files/content?path=${encodeURIComponent(filePath)}`, {
         credentials: 'include'
       });
       if (res.ok) {
@@ -221,18 +223,22 @@ export default function RepositoryDetailPage() {
 
     setIsSearching(true);
     setSearchError(null);
+    setSearchAnswer(null);
+    setSearchAnswerError(null);
     try {
-      const results = await apiFetch<SearchResult[]>(`/api/repositories/${repoId}/search`, {
+      const response = await apiFetch<SearchAnswerResponse>(`/api/repositories/${repoId}/search-answer`, {
         method: 'POST',
         body: JSON.stringify({
           query: semanticQuery.trim(),
           topK: Number(topK)
         })
       });
-      setSearchResults(results);
+      setSearchAnswer(response.answer);
+      setSearchAnswerError(response.answerError);
+      setSearchResults(response.sources || []);
     } catch (err: any) {
       console.error('Search failed:', err);
-      setSearchError(err.message || 'Hybrid search failed. Ensure Qdrant and GEMINI_API_KEY are active.');
+      setSearchError(err.message || 'Hybrid search failed. Ensure PostgreSQL pgvector and GEMINI_API_KEY are active.');
     } finally {
       setIsSearching(false);
     }
@@ -409,7 +415,7 @@ export default function RepositoryDetailPage() {
                 <span>{repository.totalChunks ?? 0} Chunks</span>
               </div>
               <span className="text-[10px] text-emerald-400 font-medium block">
-                ({repository.embeddedChunkCount ?? 0} Qdrant vectors)
+                ({repository.embeddedChunkCount ?? 0} vector embeddings)
               </span>
             </div>
 
@@ -527,7 +533,7 @@ export default function RepositoryDetailPage() {
                   <span className="text-xs font-semibold">Vector Embedding</span>
                 </div>
                 <div className="text-xl font-bold text-white">768-dim</div>
-                <div className="text-[10px] text-slate-400 mt-1">Gemini text-embedding-004</div>
+                <div className="text-[10px] text-slate-400 mt-1">Gemini 768-dim (pgvector HNSW)</div>
               </div>
 
               <div className="rounded-2xl border border-white/[0.08] bg-[#0c101d] p-4 shadow-xl">
@@ -645,7 +651,7 @@ export default function RepositoryDetailPage() {
                   <span>Hybrid Semantic & Keyword Code Search</span>
                 </h2>
                 <p className="text-xs text-slate-400">
-                  Search across functions, classes, and logic using natural language or exact keywords.
+                  Ask in natural language or search exact keywords — get a synthesized AI answer backed by ranked source snippets.
                 </p>
               </div>
 
@@ -716,12 +722,63 @@ export default function RepositoryDetailPage() {
               )}
             </div>
 
+            {/* Loading State for AI Answer */}
+            {isSearching && (
+              <div className="rounded-2xl border border-indigo-500/30 bg-gradient-to-br from-indigo-950/35 via-[#0c101d] to-purple-950/25 p-6 shadow-xl">
+                <div className="flex items-center gap-3 text-indigo-300">
+                  <Loader2 className="h-4 w-4 animate-spin" />
+                  <span className="text-xs font-semibold">Searching code &amp; synthesizing a grounded answer with Gemini...</span>
+                </div>
+              </div>
+            )}
+
             {/* Results Display */}
-            {searchResults && (
-              <div className="space-y-4">
+            {!isSearching && searchResults && (
+              <div className="space-y-5">
+                {/* AI Synthesized Answer Card */}
+                {(searchAnswer || searchAnswerError) && (
+                  <div className="rounded-2xl border border-indigo-500/35 bg-gradient-to-br from-indigo-950/40 via-[#0c101d] to-purple-950/30 p-6 shadow-xl space-y-4">
+                    <div className="flex flex-wrap items-center justify-between gap-2 border-b border-white/[0.08] pb-3">
+                      <div className="flex items-center gap-2">
+                        <div className="flex h-7 w-7 items-center justify-center rounded-lg bg-indigo-600 text-white shadow-glow">
+                          <Bot className="h-4 w-4" />
+                        </div>
+                        <div>
+                          <h3 className="text-xs font-bold text-white">AI Answer</h3>
+                          <p className="text-[10px] text-slate-400">
+                            Synthesized from the top retrieved files with clickable line citations
+                          </p>
+                        </div>
+                      </div>
+                      {repository.status === 'COMPLETED' && (
+                        <Link
+                          href={`/repositories/${repoId}/chat`}
+                          className="inline-flex items-center gap-1 rounded-lg border border-indigo-500/30 bg-indigo-950/50 px-2.5 py-1 text-[11px] font-semibold text-indigo-300 hover:bg-indigo-900/60 transition"
+                        >
+                          <MessageSquare className="h-3 w-3" />
+                          <span>Continue in Chat</span>
+                        </Link>
+                      )}
+                    </div>
+
+                    {searchAnswer ? (
+                      <GroundedMarkdown
+                        content={searchAnswer}
+                        onCitationClick={(fp, start, end) => {
+                          router.push(`/repositories/${repoId}/chat?file=${encodeURIComponent(fp)}&startLine=${start}&endLine=${end}`);
+                        }}
+                      />
+                    ) : (
+                      <div className="rounded-xl border border-amber-500/30 bg-amber-950/30 p-3 text-xs text-amber-200">
+                        Could not generate AI summary ({searchAnswerError}). Showing matching source chunks below.
+                      </div>
+                    )}
+                  </div>
+                )}
+
                 <div className="flex items-center justify-between">
                   <h3 className="text-xs font-semibold text-white">
-                    Ranked Results ({searchResults.length} chunks retrieved)
+                    Source Documents ({searchResults.length} chunks retrieved)
                   </h3>
                 </div>
 
@@ -737,7 +794,7 @@ export default function RepositoryDetailPage() {
                         className="rounded-2xl border border-white/[0.08] bg-[#0c101d] p-5 shadow-xl space-y-3 transition hover:border-indigo-500/40"
                       >
                         <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-2 border-b border-white/[0.06] pb-3">
-                          <div className="flex items-center gap-2">
+                          <div className="flex flex-wrap items-center gap-2">
                             <span className="flex h-5 w-5 items-center justify-center rounded-full bg-indigo-950/80 border border-indigo-500/40 text-[10px] font-bold text-indigo-300">
                               #{idx + 1}
                             </span>
@@ -754,6 +811,16 @@ export default function RepositoryDetailPage() {
                               <Sparkles className="h-3 w-3 text-emerald-400" />
                               {(result.score * 100).toFixed(1)}% match
                             </span>
+                            {repository.status === 'COMPLETED' && (
+                              <button
+                                type="button"
+                                onClick={() => router.push(`/repositories/${repoId}/chat?file=${encodeURIComponent(result.filePath)}&startLine=${result.startLine}&endLine=${result.endLine}`)}
+                                className="inline-flex items-center gap-1 rounded-lg border border-white/[0.08] bg-white/[0.03] px-2 py-0.5 text-[11px] font-medium text-slate-300 hover:bg-white/[0.08] hover:text-white transition"
+                              >
+                                <Code2 className="h-3 w-3 text-indigo-400" />
+                                <span>View in Monaco</span>
+                              </button>
+                            )}
                           </div>
                         </div>
 

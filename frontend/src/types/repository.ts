@@ -85,6 +85,13 @@ export interface SearchResult {
   score: number;
 }
 
+export interface SearchAnswerResponse {
+  query: string;
+  answer: string | null;
+  answerError: string | null;
+  sources: SearchResult[];
+}
+
 export interface Conversation {
   id: string;
   repositoryId: string;

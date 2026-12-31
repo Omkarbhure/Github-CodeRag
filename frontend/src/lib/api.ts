@@ -1,7 +1,7 @@
 import { ApiError } from '@/types/auth';
 
 const rawApiUrl = process.env.NEXT_PUBLIC_API_URL?.trim();
-const API_BASE_URL =
+export const API_BASE_URL =
   process.env.NEXT_PUBLIC_API_PROXY === 'true' || rawApiUrl === '' || rawApiUrl === '/'
     ? ''
     : rawApiUrl
