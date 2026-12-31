@@ -308,16 +308,46 @@ public class RepositoryService {
         Path repoDir = Path.of(gitHubConfig.getRepoBasePath(), repositoryId.toString()).toAbsolutePath().normalize();
         Path targetFile = repoDir.resolve(normalizedPath).normalize();
 
-        if (!targetFile.startsWith(repoDir) || !java.nio.file.Files.exists(targetFile) || java.nio.file.Files.isDirectory(targetFile)) {
-            throw new ResourceNotFoundException("File not found on disk: " + normalizedPath);
+        if (targetFile.startsWith(repoDir) && java.nio.file.Files.exists(targetFile) && !java.nio.file.Files.isDirectory(targetFile)) {
+            try {
+                return java.nio.file.Files.readString(targetFile);
+            } catch (Exception e) {
+                log.error("Failed to read file {} for repository {}", normalizedPath, repositoryId, e);
+                throw new RuntimeException("Could not read file content: " + e.getMessage(), e);
+            }
         }
 
-        try {
-            return java.nio.file.Files.readString(targetFile);
-        } catch (Exception e) {
-            log.error("Failed to read file {} for repository {}", normalizedPath, repositoryId, e);
-            throw new RuntimeException("Could not read file content: " + e.getMessage(), e);
+        // Ephemeral-disk fallback (e.g. after container restart/redeploy on Render Free):
+        // reconstruct exact line-numbered source file from indexed code_chunks in PostgreSQL.
+        List<CodeChunk> chunks = codeChunkRepository.findByRepositoryIdAndFilePathOrderByStartLineAsc(repositoryId, normalizedPath);
+        if (chunks != null && !chunks.isEmpty()) {
+            log.info("File {} missing on disk for repo {}; reconstructed from {} indexed DB chunk(s)",
+                    normalizedPath, repositoryId, chunks.size());
+            return reconstructFileFromChunks(chunks);
         }
+
+        throw new ResourceNotFoundException("File not found on disk: " + normalizedPath);
+    }
+
+    private String reconstructFileFromChunks(List<CodeChunk> chunks) {
+        java.util.TreeMap<Integer, String> linesByNumber = new java.util.TreeMap<>();
+        for (CodeChunk chunk : chunks) {
+            String content = chunk.getContent() != null ? chunk.getContent() : "";
+            int startLine = chunk.getStartLine() != null ? chunk.getStartLine() : 1;
+            String[] split = content.split("\r?\n", -1);
+            for (int i = 0; i < split.length; i++) {
+                linesByNumber.putIfAbsent(startLine + i, split[i]);
+            }
+        }
+        int maxLine = linesByNumber.isEmpty() ? 0 : linesByNumber.lastKey();
+        StringBuilder sb = new StringBuilder();
+        for (int lineNum = 1; lineNum <= maxLine; lineNum++) {
+            if (lineNum > 1) {
+                sb.append('\n');
+            }
+            sb.append(linesByNumber.getOrDefault(lineNum, ""));
+        }
+        return sb.toString();
     }
 
     private RepositorySummaryDto buildSummaryDto(GitHubRepository repo, IndexingJob job, boolean alreadyIndexed) {

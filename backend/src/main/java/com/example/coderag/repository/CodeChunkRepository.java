@@ -15,6 +15,7 @@ import java.util.UUID;
 public interface CodeChunkRepository extends JpaRepository<CodeChunk, UUID> {
     Page<CodeChunk> findByRepositoryId(UUID repositoryId, Pageable pageable);
     Page<CodeChunk> findByRepositoryFileId(UUID repositoryFileId, Pageable pageable);
+    List<CodeChunk> findByRepositoryIdAndFilePathOrderByStartLineAsc(UUID repositoryId, String filePath);
     long countByRepositoryId(UUID repositoryId);
 
     @org.springframework.data.jpa.repository.Modifying

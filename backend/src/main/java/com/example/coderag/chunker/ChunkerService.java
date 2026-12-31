@@ -31,7 +31,7 @@ public class ChunkerService {
     private final RepositoryFileRepository repositoryFileRepository;
     private final CodeChunkRepository codeChunkRepository;
 
-    @Value("${coderag.repo-storage-path:./data/repos}")
+    @Value("${app.storage.repo-base-path:./data/repos}")
     private String repoStoragePath;
 
     public ChunkerService(
