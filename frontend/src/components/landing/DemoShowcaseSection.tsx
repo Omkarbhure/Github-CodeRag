@@ -73,7 +73,7 @@ export function DemoShowcaseSection() {
         </div>
 
         {/* Active Mockup Container */}
-        <div className="rounded-2xl border border-white/[0.08] bg-[#0c101d] p-4 sm:p-6 shadow-2xl">
+        <div key={activeTab} className="animate-scale-in rounded-2xl border border-white/[0.08] bg-[#0c101d] p-4 sm:p-6 shadow-2xl">
           {activeTab === 'chat' && (
             <div className="grid grid-cols-1 lg:grid-cols-12 gap-4">
               {/* Left Pane: Chat Mockup */}

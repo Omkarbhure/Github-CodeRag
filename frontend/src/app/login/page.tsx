@@ -6,6 +6,7 @@ import { useRouter } from 'next/navigation';
 import { useAuth } from '@/context/AuthContext';
 import { GITHUB_AUTH_URL } from '@/lib/api';
 import { BrandLogo } from '@/components/common/BrandLogo';
+import { ThemeToggle } from '@/components/common/ThemeToggle';
 import { Github, Lock, Mail, ArrowRight, AlertCircle, Loader2 } from 'lucide-react';
 
 export default function LoginPage() {
@@ -37,8 +38,11 @@ export default function LoginPage() {
       {/* Ambient background glow & dot grid */}
       <div className="absolute inset-0 bg-dot-grid pointer-events-none -z-10" />
       <div className="absolute top-1/3 left-1/2 -translate-x-1/2 -translate-y-1/2 w-[500px] h-[300px] bg-gradient-to-r from-indigo-600/15 via-purple-600/15 to-transparent rounded-full blur-3xl pointer-events-none -z-10" />
+      <div className="absolute top-4 right-4 z-20">
+        <ThemeToggle />
+      </div>
 
-      <div className="w-full max-w-md space-y-8 rounded-2xl border border-white/[0.08] bg-[#0c101d]/90 p-8 shadow-2xl backdrop-blur-xl">
+      <div className="animate-scale-in w-full max-w-md space-y-8 rounded-2xl border border-white/[0.08] bg-[#0c101d]/90 p-8 shadow-2xl backdrop-blur-xl">
         <div className="text-center space-y-2">
           <div className="flex justify-center mb-3">
             <BrandLogo size="lg" clickable={true} />

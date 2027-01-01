@@ -69,10 +69,10 @@ export function FeaturesSection() {
             return (
               <div
                 key={feat.title}
-                className="glass-card rounded-2xl p-6 space-y-4 border border-white/[0.08] hover:border-indigo-500/40"
+                className="group glass-card rounded-2xl p-6 space-y-4 border border-white/[0.08] hover:border-indigo-500/40"
               >
                 <div className="flex items-center justify-between">
-                  <div className="flex h-10 w-10 items-center justify-center rounded-xl bg-indigo-500/10 border border-indigo-500/20 text-indigo-400">
+                  <div className="flex h-10 w-10 items-center justify-center rounded-xl bg-indigo-500/10 border border-indigo-500/20 text-indigo-400 transition-transform duration-300 group-hover:scale-110">
                     <Icon className="h-5 w-5" />
                   </div>
                   <span className="font-mono text-[10px] text-slate-400 tracking-wider">

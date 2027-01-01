@@ -16,6 +16,7 @@ import {
   BugInvestigationResponse
 } from '@/types/repository';
 import { GroundedMarkdown } from '@/components/chat/GroundedMarkdown';
+import { ThemeToggle } from '@/components/common/ThemeToggle';
 import {
   ArrowLeft,
   GitBranch,
@@ -350,6 +351,7 @@ export default function RepositoryDetailPage() {
           </div>
 
           <div className="flex items-center gap-2 sm:gap-3 shrink-0">
+            <ThemeToggle />
             {repository.status === 'COMPLETED' && (
               <Link
                 href={`/repositories/${repoId}/chat`}
@@ -377,7 +379,7 @@ export default function RepositoryDetailPage() {
       {/* Main Content */}
       <main className="mx-auto max-w-6xl px-4 py-6 sm:py-8 sm:px-6 space-y-6">
         {/* Repo Meta Overview Card */}
-        <section className="rounded-2xl border border-white/[0.08] bg-[#0c101d] p-4 sm:p-6 shadow-xl">
+        <section className="animate-fade-in-up rounded-2xl border border-white/[0.08] bg-[#0c101d] p-4 sm:p-6 shadow-xl">
           <div className="grid grid-cols-2 sm:grid-cols-5 gap-4 divide-y sm:divide-y-0 sm:divide-x divide-white/[0.06] text-xs">
             <div className="space-y-1">
               <span className="text-slate-400 font-medium">Default Branch</span>
@@ -504,7 +506,7 @@ export default function RepositoryDetailPage() {
 
         {/* Advanced / Indexing Stats View */}
         {activeTab === 'chunks' && (
-          <div className="space-y-6">
+          <div className="animate-fade-in space-y-6">
             {/* Indexing Diagnostics Cards */}
             <div className="grid grid-cols-1 gap-4 sm:grid-cols-2 lg:grid-cols-4">
               <div className="rounded-2xl border border-white/[0.08] bg-[#0c101d] p-4 shadow-xl">
@@ -643,7 +645,7 @@ export default function RepositoryDetailPage() {
 
         {/* Semantic Search View */}
         {activeTab === 'search' && (
-          <section className="space-y-6">
+          <section className="animate-fade-in space-y-6">
             <div className="rounded-2xl border border-white/[0.08] bg-[#0c101d] p-6 shadow-xl space-y-4">
               <div className="space-y-1">
                 <h2 className="text-sm font-bold text-white flex items-center gap-2">
@@ -839,7 +841,7 @@ export default function RepositoryDetailPage() {
 
         {/* Architecture Overview View */}
         {activeTab === 'architecture' && (
-          <section className="space-y-6">
+          <section className="animate-fade-in space-y-6">
             <div className="rounded-2xl border border-white/[0.08] bg-[#0c101d] p-6 shadow-xl space-y-5">
               <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4 border-b border-white/[0.06] pb-4">
                 <div className="space-y-1">
@@ -933,7 +935,7 @@ export default function RepositoryDetailPage() {
 
         {/* Bug Investigation View */}
         {activeTab === 'bug' && (
-          <section className="space-y-6">
+          <section className="animate-fade-in space-y-6">
             <div className="rounded-2xl border border-white/[0.08] bg-[#0c101d] p-6 shadow-xl space-y-4">
               <div className="space-y-1">
                 <h2 className="text-sm font-bold text-white flex items-center gap-2">

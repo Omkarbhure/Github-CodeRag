@@ -102,40 +102,40 @@ export function HeroSection() {
         <div className="text-center space-y-5 max-w-3xl mx-auto">
 
           {/* Headline */}
-          <h1 className="text-3xl font-extrabold tracking-tight text-white sm:text-5xl md:text-6xl leading-[1.1]">
+          <h1 className="animate-fade-in-up text-3xl font-extrabold tracking-tight text-white sm:text-5xl md:text-6xl leading-[1.1]">
             AI Code Intelligence with{' '}
-            <span className="bg-gradient-to-r from-indigo-400 via-purple-400 to-violet-400 bg-clip-text text-transparent">
+            <span className="animate-gradient-x bg-gradient-to-r from-indigo-400 via-purple-400 to-violet-400 bg-clip-text text-transparent">
               Grounded Citations
             </span>
           </h1>
 
           {/* Subtitle */}
-          <p className="mx-auto max-w-2xl text-sm sm:text-base text-slate-400 leading-relaxed">
+          <p className="animate-fade-in-up delay-75 mx-auto max-w-2xl text-sm sm:text-base text-slate-400 leading-relaxed">
             Instant RAG over repositories with hybrid vector + full-text search. Inspect verified source code in Monaco Editor, synthesize architecture overviews, and diagnose stack trace bugs.
           </p>
 
           {/* CTA Buttons */}
-          <div className="flex flex-col sm:flex-row items-center justify-center gap-3 pt-2">
+          <div className="animate-fade-in-up delay-150 flex flex-col sm:flex-row items-center justify-center gap-3 pt-2">
             {!loading && isAuthenticated ? (
               <Link
                 href="/dashboard"
-                className="flex w-full sm:w-auto items-center justify-center gap-2 rounded-xl bg-indigo-600 px-6 py-3 text-sm font-semibold text-white shadow-glow transition hover:bg-indigo-500 focus:outline-none focus:ring-2 focus:ring-indigo-500 focus:ring-offset-2 focus:ring-offset-[#07090e]"
+                className="btn-press group flex w-full sm:w-auto items-center justify-center gap-2 rounded-xl bg-indigo-600 px-6 py-3 text-sm font-semibold text-white shadow-glow transition hover:bg-indigo-500 hover:shadow-[0_0_36px_-4px_rgba(99,102,241,0.5)] focus:outline-none focus:ring-2 focus:ring-indigo-500 focus:ring-offset-2 focus:ring-offset-[#07090e]"
               >
                 <span>Go to Dashboard</span>
-                <ArrowRight className="h-4 w-4" />
+                <ArrowRight className="h-4 w-4 transition-transform duration-200 group-hover:translate-x-1" />
               </Link>
             ) : (
               <>
                 <Link
                   href="/signup"
-                  className="flex w-full sm:w-auto items-center justify-center gap-2 rounded-xl bg-indigo-600 px-6 py-3 text-sm font-semibold text-white shadow-glow transition hover:bg-indigo-500 focus:outline-none focus:ring-2 focus:ring-indigo-500 focus:ring-offset-2 focus:ring-offset-[#07090e]"
+                  className="btn-press group flex w-full sm:w-auto items-center justify-center gap-2 rounded-xl bg-indigo-600 px-6 py-3 text-sm font-semibold text-white shadow-glow transition hover:bg-indigo-500 hover:shadow-[0_0_36px_-4px_rgba(99,102,241,0.5)] focus:outline-none focus:ring-2 focus:ring-indigo-500 focus:ring-offset-2 focus:ring-offset-[#07090e]"
                 >
                   <span>Get Started Free</span>
-                  <ArrowRight className="h-4 w-4" />
+                  <ArrowRight className="h-4 w-4 transition-transform duration-200 group-hover:translate-x-1" />
                 </Link>
                 <a
                   href={GITHUB_AUTH_URL}
-                  className="flex w-full sm:w-auto items-center justify-center gap-2 rounded-xl border border-white/[0.12] bg-white/[0.04] px-5 py-3 text-sm font-semibold text-slate-200 shadow-sm transition hover:bg-white/[0.08] hover:text-white focus:outline-none focus:ring-2 focus:ring-slate-400 focus:ring-offset-2 focus:ring-offset-[#07090e]"
+                  className="btn-press flex w-full sm:w-auto items-center justify-center gap-2 rounded-xl border border-white/[0.12] bg-white/[0.04] px-5 py-3 text-sm font-semibold text-slate-200 shadow-sm transition hover:bg-white/[0.08] hover:text-white focus:outline-none focus:ring-2 focus:ring-slate-400 focus:ring-offset-2 focus:ring-offset-[#07090e]"
                 >
                   <Github className="h-4 w-4" />
                   <span>Continue with GitHub</span>
@@ -146,7 +146,7 @@ export function HeroSection() {
         </div>
 
         {/* Live Interactive Hero IDE Workbench Preview */}
-        <div className="rounded-2xl border border-white/[0.1] bg-[#0c101d] shadow-2xl overflow-hidden">
+        <div className="animate-fade-in-up delay-225 rounded-2xl border border-white/[0.1] bg-[#0c101d] shadow-2xl overflow-hidden interactive-lift">
           {/* Top Window Bar */}
           <div className="flex items-center justify-between border-b border-white/[0.08] bg-[#090d18] px-4 py-3">
             <div className="flex items-center gap-2">
@@ -185,7 +185,7 @@ export function HeroSection() {
           </div>
 
           {/* Split-View Display */}
-          <div className="grid grid-cols-1 lg:grid-cols-12 min-h-[340px]">
+          <div key={activeQueryIndex} className="animate-fade-in grid grid-cols-1 lg:grid-cols-12 min-h-[340px]">
             {/* Left: Chat Answer & Grounded Citation */}
             <div className="lg:col-span-5 p-5 border-b lg:border-b-0 lg:border-r border-white/[0.08] space-y-4 flex flex-col justify-between bg-[#0b0f1c]/50">
               <div className="space-y-3">

@@ -12,6 +12,7 @@ import {
 } from '@/types/repository';
 import { ChatPanel } from '@/components/chat/ChatPanel';
 import { CodeViewerPanel } from '@/components/chat/CodeViewerPanel';
+import { ThemeToggle } from '@/components/common/ThemeToggle';
 import {
   ArrowLeft,
   ExternalLink,
@@ -331,6 +332,7 @@ export default function RepositoryChatPage() {
         </div>
 
         <div className="flex items-center gap-1.5 sm:gap-2 shrink-0">
+          <ThemeToggle />
           <Link
             href={`/repositories/${repoId}`}
             className="hidden sm:flex items-center gap-1.5 rounded-xl border border-white/[0.08] bg-white/[0.03] px-3 py-1.5 text-xs font-semibold text-slate-300 hover:bg-white/[0.08] hover:text-white transition shadow-sm"

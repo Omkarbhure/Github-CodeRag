@@ -90,7 +90,7 @@ export function ChatPanel({
 
           {/* Thread Switcher Dropdown */}
           {isThreadDropdownOpen && (
-            <div className="absolute left-0 top-full z-30 mt-1 max-h-60 w-full overflow-y-auto overscroll-contain custom-scrollbar rounded-xl border border-white/[0.1] bg-[#0d1322] p-1.5 shadow-2xl backdrop-blur-xl">
+            <div className="animate-scale-in absolute left-0 top-full z-30 mt-1 max-h-60 w-full overflow-y-auto overscroll-contain custom-scrollbar rounded-xl border border-white/[0.1] bg-[#0d1322] p-1.5 shadow-2xl backdrop-blur-xl">
               {loadingConversations ? (
                 <div className="py-4 text-center text-xs font-mono text-slate-400">Loading threads...</div>
               ) : conversations.length === 0 ? (
@@ -179,7 +179,7 @@ export function ChatPanel({
             {messages.map((msg) => (
               <div
                 key={msg.id}
-                className={`flex gap-2.5 ${msg.role === 'USER' ? 'justify-end' : 'justify-start'}`}
+                className={`animate-slide-up flex gap-2.5 ${msg.role === 'USER' ? 'justify-end' : 'justify-start'}`}
               >
                 {msg.role === 'ASSISTANT' && (
                   <div className="flex h-7 w-7 shrink-0 items-center justify-center rounded-lg bg-indigo-600 text-white shadow-sm mt-0.5">

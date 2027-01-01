@@ -3,6 +3,7 @@
 import React, { useEffect, useRef, useState, useCallback } from 'react';
 import dynamic from 'next/dynamic';
 import { apiFetch } from '@/lib/api';
+import { useTheme } from '@/context/ThemeContext';
 import { RelatedFile } from '@/types/repository';
 import {
   FileCode2,
@@ -56,6 +57,7 @@ export function CodeViewerPanel({
   const monacoRef = useRef<any>(null);
   const decorationsRef = useRef<string[]>([]);
   const [copied, setCopied] = useState(false);
+  const { theme } = useTheme();
 
   // Related Files Drawer State
   const [showRelated, setShowRelated] = useState(false);
@@ -299,7 +301,7 @@ export function CodeViewerPanel({
               height="100%"
               language={language}
               value={content}
-              theme="vs-dark"
+              theme={theme === 'light' ? 'light' : 'vs-dark'}
               options={{
                 readOnly: true,
                 fontSize: 12.5,
@@ -320,7 +322,7 @@ export function CodeViewerPanel({
 
         {/* Related Files Sidebar Drawer */}
         {showRelated && (
-          <div className="w-full sm:w-80 absolute sm:relative right-0 inset-y-0 border-l border-white/[0.08] bg-[#0c101d]/95 flex flex-col h-full z-20 shadow-2xl backdrop-blur-md">
+          <div className="animate-drawer-in w-full sm:w-80 absolute sm:relative right-0 inset-y-0 border-l border-white/[0.08] bg-[#0c101d]/95 flex flex-col h-full z-20 shadow-2xl backdrop-blur-md">
             <div className="flex items-center justify-between border-b border-slate-800 px-3.5 py-2.5 text-xs text-slate-300 bg-slate-900/60">
               <div className="flex items-center gap-1.5 font-semibold text-slate-100">
                 <Sparkles className="h-4 w-4 text-indigo-400" />

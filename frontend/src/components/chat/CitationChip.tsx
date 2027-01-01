@@ -31,7 +31,7 @@ export function CitationChip({
         onClick(filePath, startLine, endLine);
       }}
       title={`Open ${filePath} (${lineLabel})`}
-      className={`inline-flex items-center gap-1.5 mx-1 my-0.5 px-2.5 py-0.5 rounded-md font-mono text-xs font-medium tracking-tight transition shadow-sm border align-baseline cursor-pointer ${
+      className={`btn-press inline-flex items-center gap-1.5 mx-1 my-0.5 px-2.5 py-0.5 rounded-md font-mono text-xs font-medium tracking-tight transition-all duration-200 hover:-translate-y-0.5 shadow-sm border align-baseline cursor-pointer ${
         isActive
           ? 'bg-indigo-600 text-white border-indigo-400 ring-2 ring-indigo-500/50'
           : 'bg-indigo-950/70 hover:bg-indigo-900/90 text-indigo-300 hover:text-white border-indigo-500/40 hover:border-indigo-400'

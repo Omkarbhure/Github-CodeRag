@@ -7,6 +7,7 @@ import { useAuth } from '@/context/AuthContext';
 import { apiFetch } from '@/lib/api';
 import { RepositorySummary, IndexingStatus } from '@/types/repository';
 import { BrandLogo } from '@/components/common/BrandLogo';
+import { ThemeToggle } from '@/components/common/ThemeToggle';
 import {
   LogOut,
   Github,
@@ -186,7 +187,8 @@ export default function DashboardPage() {
         <div className="mx-auto flex max-w-6xl items-center justify-between px-3.5 py-3 sm:px-6">
           <BrandLogo size="sm" subtitle="AI Code Assistant + Monaco Viewer" />
 
-          <div className="flex items-center gap-2 sm:gap-4">
+          <div className="flex items-center gap-2 sm:gap-3">
+            <ThemeToggle />
             <div className="hidden sm:flex items-center gap-2 rounded-full border border-white/[0.08] bg-white/[0.03] px-3 py-1 text-xs text-slate-300">
               <span className="h-2 w-2 rounded-full bg-emerald-400" />
               <span className="font-mono text-[11px] text-slate-300">{user.email || user.githubUsername}</span>
@@ -205,7 +207,7 @@ export default function DashboardPage() {
       {/* Main Content */}
       <main className="mx-auto max-w-6xl px-4 py-8 sm:px-6 space-y-8">
         {/* Import Repo Section */}
-        <section className="rounded-2xl border border-white/[0.08] bg-[#0c101d] p-6 shadow-2xl space-y-4">
+        <section className="animate-fade-in-up rounded-2xl border border-white/[0.08] bg-[#0c101d] p-6 shadow-2xl space-y-4">
           <div className="flex items-center justify-between">
             <div className="flex items-center gap-2 text-white font-bold text-base">
               <FolderGit2 className="h-5 w-5 text-indigo-400" />
